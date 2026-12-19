@@ -2620,23 +2620,8 @@ async function startServer() {
 
       const responsePayload: Record<string, unknown> = {
         aiMatched: true,
-        audio: chosenAudio
-          ? {
-              found: true,
-              videoId: chosenAudio.id,
-              title: chosenAudio.title,
-              durationSec: chosenAudio.durationSec,
-              isTopic: Boolean(chosenAudio.isTopicChannel),
-            }
-          : { found: false },
-        officialVideo: chosenVideo
-          ? {
-              hasVideo: true,
-              videoId: chosenVideo.id,
-              title: chosenVideo.title,
-              durationSec: chosenVideo.durationSec,
-            }
-          : { hasVideo: false },
+        audio: { found: false },
+        officialVideo: { hasVideo: false },
         lyrics: {
           synced: lyricsPayload.synced,
           plain: lyricsPayload.plain,

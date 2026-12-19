@@ -1,0 +1,6 @@
+{
+  "name": "Sonido TV",
+  "description": "Reproductor musical para TV Box basado en YouTube Music con navegación para control remoto, letras sincronizadas, playlists y modo ambiente.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

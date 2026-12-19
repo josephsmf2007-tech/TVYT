@@ -79,7 +79,7 @@ import {
   parseImportedPlaylistFile,
 } from './utils/playlistTransfer';
 
-const AI_MATCH_CACHE_KEY = 'sonido_tv_ai_matches_v1';
+const AI_MATCH_CACHE_KEY = 'sonido_tv_ai_matches_v2';
 const AI_MATCH_CACHE_MAX = 150;
 
 function readAiMatchCache(trackId: string): AIMatchTrackResult | null {
@@ -166,7 +166,7 @@ function ArtistAvatarTile({
         {formatArtistFans(artist.fans)}
         {artist.nbAlbums > 0 && (
           <>
-            <span aria-hidden="true"> · </span>
+            <span aria-hidden="true"> Â· </span>
             <span>{artist.nbAlbums} lanz.</span>
           </>
         )}
@@ -338,7 +338,7 @@ export default function App() {
     setGoogleToken(null);
     setYtChannel(null);
     setYtPlaylists([]);
-    setAuthNotice('Tu sesión de Google expiró. Vuelve a iniciar sesión para continuar.');
+    setAuthNotice('Tu sesiÃ³n de Google expirÃ³. Vuelve a iniciar sesiÃ³n para continuar.');
   }, []);
 
   const loadYouTubeAccountData = useCallback(
@@ -374,14 +374,14 @@ export default function App() {
       const session = await googleSignIn();
       setGoogleUser(session.user);
       setGoogleToken(session.accessToken);
-      setPlaybackNotice('Cuenta de Google conectada con éxito.');
+      setPlaybackNotice('Cuenta de Google conectada con Ã©xito.');
       void loadYouTubeAccountData(session.accessToken);
     } catch (err: any) {
       const code = String(err?.code || '');
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setAuthNotice('Inicio de sesión cancelado.');
+        setAuthNotice('Inicio de sesiÃ³n cancelado.');
       } else if (code === 'auth/popup-blocked') {
-        setAuthNotice('El navegador bloqueó la ventana emergente. Permite ventanas emergentes e intenta de nuevo.');
+        setAuthNotice('El navegador bloqueÃ³ la ventana emergente. Permite ventanas emergentes e intenta de nuevo.');
       } else {
         setAuthNotice(err instanceof Error ? err.message : 'No pudimos conectar tu cuenta de Google.');
       }
@@ -421,7 +421,7 @@ export default function App() {
             setActiveSection('library');
             setLibraryTab('playlists');
             setSelectedPlaylistId(created.id);
-            setPlaybackNotice(`Repertorio “${created.name}” importado (${created.tracks.length} canciones).`);
+            setPlaybackNotice(`Repertorio â€œ${created.name}â€ importado (${created.tracks.length} canciones).`);
           }
         }
       } catch (err) {
@@ -457,7 +457,7 @@ export default function App() {
       try {
         const videoId = await resolveVideoIdForTrack(track);
         if (!videoId) {
-          setPlaybackNotice('No pudimos ubicar esta canción en YouTube.');
+          setPlaybackNotice('No pudimos ubicar esta canciÃ³n en YouTube.');
           return;
         }
         await addTrackToYouTubePlaylist(googleToken, ytPlaylist.id, videoId);
@@ -466,13 +466,13 @@ export default function App() {
             pl.id === ytPlaylist.id ? { ...pl, itemCount: pl.itemCount + 1 } : pl
           )
         );
-        setPlaybackNotice(`Añadida a “${ytPlaylist.title}” en YouTube.`);
+        setPlaybackNotice(`AÃ±adida a â€œ${ytPlaylist.title}â€ en YouTube.`);
       } catch (err) {
         if (err instanceof YouTubeApiError && err.isAuthError) {
           handleAuthExpired();
           return;
         }
-        setPlaybackNotice(err instanceof Error ? err.message : 'No se pudo añadir a YouTube.');
+        setPlaybackNotice(err instanceof Error ? err.message : 'No se pudo aÃ±adir a YouTube.');
       }
     },
     [googleToken, handleAuthExpired]
@@ -530,9 +530,8 @@ export default function App() {
     ) => {
       const trackId = trackSnapshot.id;
       const meta = aiData.albumMeta;
-      const nextAudioId =
-        aiData.audio.found && aiData.audio.videoId ? aiData.audio.videoId : trackId;
-      const usingStudioAudio = Boolean(aiData.audio.found && aiData.audio.videoId);
+      const nextAudioId = trackId;
+      const usingStudioAudio = false;
       const savedPref = getVideoPref(trackId);
       const offsetSec =
         typeof aiData.lyrics.videoOffsetSec === 'number' && aiData.lyrics.videoOffsetSec > 0
@@ -566,10 +565,7 @@ export default function App() {
           coverArt: meta?.coverArt || prev.coverArt,
           studioDurationSec:
             aiData.studioDurationSec || meta?.studioDurationSec || prev.studioDurationSec,
-          durationSec:
-            aiData.audio.found && aiData.audio.durationSec
-              ? aiData.audio.durationSec
-              : prev.durationSec,
+          durationSec: prev.durationSec,
         };
       });
 
@@ -607,32 +603,13 @@ export default function App() {
         return;
       }
 
-      // Automatic mode: apply AI-verified official music video or clean studio audio + cover
+      // Keep the selected YouTube track ID; never let AI swap it for a different video/audio
       setCustomBgVideoId(null);
-      if (aiData.officialVideo.hasVideo && aiData.officialVideo.videoId) {
-        const vidId = aiData.officialVideo.videoId;
-        setOfficialVideo({
-          hasVideo: true,
-          videoId: vidId,
-          title: aiData.officialVideo.title || trackSnapshot.title,
-        });
-        const wantVideo =
-          options?.forceApplyVideo ||
-          Boolean(options?.shouldAutoVideo?.()) ||
-          displayModeRef.current === 'video';
-        if (wantVideo && displayModeRef.current !== 'lyrics') {
-          setDisplayMode('video');
-          applyActiveId(vidId);
-        } else {
-          applyActiveId(nextAudioId);
-        }
-      } else {
-        setOfficialVideo({ hasVideo: false });
-        if (displayModeRef.current === 'video') {
-          setDisplayMode('artwork');
-        }
-        applyActiveId(nextAudioId);
+      setOfficialVideo({ hasVideo: false });
+      if (displayModeRef.current === 'video' && !trackSnapshot.isOfficialVideo) {
+        setDisplayMode('artwork');
       }
+      applyActiveId(trackId);
     },
     [getVideoPref]
   );
@@ -687,13 +664,13 @@ export default function App() {
             setCurrentTrack(resolvedTrack);
           } else {
             setBuffering(false);
-            setPlaybackNotice('No se encontró esta canción disponible para reproducir en YouTube Music.');
+            setPlaybackNotice('No se encontrÃ³ esta canciÃ³n disponible para reproducir en YouTube Music.');
           }
         })
         .catch(() => {
           if (!active) return;
           setBuffering(false);
-          setPlaybackNotice('No se pudo cargar esta canción.');
+          setPlaybackNotice('No se pudo cargar esta canciÃ³n.');
         });
       return () => {
         active = false;
@@ -777,80 +754,18 @@ export default function App() {
           setDisplayMode('video');
           setActiveVideoId(trackId);
         }
-      } else if (trackSnapshot.officialVideoId) {
-        setCustomBgVideoId(null);
-        const vidId = trackSnapshot.officialVideoId;
-        setOfficialVideo({ hasVideo: true, videoId: vidId, title: rawTitle });
-        if (shouldAutoVideo()) {
-          setDisplayMode('video');
-          setActiveVideoId(vidId);
-        }
       } else {
         setCustomBgVideoId(null);
         setOfficialVideo({ hasVideo: false });
-        findOfficialVideo(trackArtist, rawTitle, trackId)
-          .then((res) => {
-            if (!active) return;
-            setOfficialVideo(res);
-            if (res.hasVideo && res.videoId && shouldAutoVideo()) {
-              setDisplayMode('video');
-              setActiveVideoId((prevId) => (prevId === res.videoId ? prevId : res.videoId!));
-            }
-          })
-          .catch(() => {
-            if (active) setOfficialVideo({ hasVideo: false });
-          });
       }
 
-      const durationMatchesStudio =
-        Boolean(studioDur) && Math.abs((trackSnapshot.durationSec || 0) - (studioDur || 0)) <= 4;
-      const alreadyConfirmedStudio =
-        Boolean(trackSnapshot.isTopicChannel) ||
-        (Boolean(trackSnapshot.isAudioTrack) && !trackSnapshot.isOfficialVideo && durationMatchesStudio);
-
-      if (alreadyConfirmedStudio) {
-        setAudioTrackId(trackId);
-        setIsUsingStudioAudio(true);
-        if (displayModeRef.current !== 'video' || customBgVideoIdRef.current) {
-          setActiveVideoId(trackId);
-        }
-      } else {
-        findOfficialAudio(trackArtist, trackTitle, studioDur, trackId)
-          .then((aud) => {
-            if (!active) return;
-            if (aud.found && aud.videoId) {
-              setAudioTrackId(aud.videoId);
-              setIsUsingStudioAudio(true);
-              if (aud.durationSec) {
-                setCurrentTrack((prev) =>
-                  prev && prev.id === trackId ? { ...prev, durationSec: aud.durationSec || prev.durationSec } : prev
-                );
-              }
-              if (displayModeRef.current !== 'video' || customBgVideoIdRef.current) {
-                setActiveVideoId((prevId) => {
-                  if (!aud.videoId || prevId === aud.videoId) return prevId;
-                  if (currentTimeRef.current > 2) {
-                    pendingSeekRef.current = currentTimeRef.current;
-                  }
-                  return aud.videoId;
-                });
-              }
-            } else {
-              setAudioTrackId(trackId);
-              setIsUsingStudioAudio(false);
-              if (displayModeRef.current !== 'video' || customBgVideoIdRef.current) {
-                setActiveVideoId(trackId);
-              }
-            }
-          })
-          .catch(() => {
-            if (!active) return;
-            setAudioTrackId(trackId);
-            setIsUsingStudioAudio(false);
-            if (displayModeRef.current !== 'video' || customBgVideoIdRef.current) {
-              setActiveVideoId(trackId);
-            }
-          });
+      // Always keep the selected YouTube track ID playing (no background video/audio swap)
+      setAudioTrackId(trackId);
+      setIsUsingStudioAudio(
+        Boolean(trackSnapshot.isTopicChannel || (trackSnapshot.isAudioTrack && !trackSnapshot.isOfficialVideo))
+      );
+      if (displayModeRef.current !== 'video' || customBgVideoIdRef.current) {
+        setActiveVideoId(trackId);
       }
     };
 
@@ -899,7 +814,7 @@ export default function App() {
         setIsPlaying(false);
         setSleepEndAt(null);
         setSleepMinutesLeft(null);
-        setPlaybackNotice('Temporizador finalizado. Reproducción en pausa.');
+        setPlaybackNotice('Temporizador finalizado. ReproducciÃ³n en pausa.');
         return;
       }
       setSleepMinutesLeft(Math.ceil(remainingMs / 60000));
@@ -990,6 +905,7 @@ export default function App() {
             : settings.defaultDisplayMode
         : displayModeRef.current;
 
+      playerRef.current?.pause();
       setCurrentTrack(track);
       setCurrentTime(0);
       setDuration(track.studioDurationSec || track.durationSec || 0);
@@ -1082,7 +998,7 @@ export default function App() {
       setPlaybackNotice(
         opts?.wantVideo
           ? 'Buscando el videoclip oficial con IA...'
-          : 'Verificando canción, video oficial y letra con IA...'
+          : 'Verificando canciÃ³n, video oficial y letra con IA...'
       );
 
       const res = await aiMatchTrack({
@@ -1148,33 +1064,14 @@ export default function App() {
           setLyrics(lyricsRes);
           setLyricsLoading(false);
 
-          const nextAudioId = offAud.found && offAud.videoId ? offAud.videoId : snapshotId;
-          if (offAud.found && offAud.videoId) {
-            setAudioTrackId(offAud.videoId);
-            setIsUsingStudioAudio(true);
-          }
-
+          setAudioTrackId(snapshotId);
+          setIsUsingStudioAudio(false);
           if (savedPref.mode === 'auto' && offVid) {
-            setOfficialVideo(offVid);
-            if (offVid.hasVideo && offVid.videoId && (opts?.wantVideo || displayModeRef.current === 'video')) {
-              const targetVideoId = offVid.videoId;
-              setDisplayMode('video');
-              setActiveVideoId((prevId) => {
-                if (prevId === targetVideoId) return prevId;
-                if (currentTimeRef.current > 2) pendingSeekRef.current = currentTimeRef.current;
-                return targetVideoId;
-              });
-            } else if (displayModeRef.current !== 'video') {
-              setActiveVideoId((prevId) => {
-                if (prevId === nextAudioId) return prevId;
-                if (currentTimeRef.current > 2) pendingSeekRef.current = currentTimeRef.current;
-                return nextAudioId;
-              });
-            }
+            setOfficialVideo({ hasVideo: false });
           }
 
           setPlaybackNotice(
-            'Se alcanzó el límite diario de IA. Se aplicó la sincronización directa para audio, video y letra.'
+            'Se alcanzÃ³ el lÃ­mite diario de IA. Se aplicÃ³ la sincronizaciÃ³n directa para audio, video y letra.'
           );
           return;
         }
@@ -1192,7 +1089,7 @@ export default function App() {
       });
 
       if (opts?.wantVideo && !hasOfficialVideo && savedPref.mode === 'auto') {
-        setPlaybackNotice('No encontramos un videoclip oficial para esta canción. Mostrando portada y audio original.');
+        setPlaybackNotice('No encontramos un videoclip oficial para esta canciÃ³n. Mostrando portada y audio original.');
         return;
       }
 
@@ -1200,7 +1097,7 @@ export default function App() {
       if (savedPref.mode === 'custom') {
         setPlaybackNotice(`${summary} Se mantuvo tu video de fondo sin audio.`);
       } else if (savedPref.mode === 'none') {
-        setPlaybackNotice(`${summary} Se mantuvo la opción solo portada.`);
+        setPlaybackNotice(`${summary} Se mantuvo la opciÃ³n solo portada.`);
       } else {
         setPlaybackNotice(summary);
       }
@@ -1218,7 +1115,7 @@ export default function App() {
         if (currentTrack && !currentTrack.isLive && !currentTrack.needsResolve) {
           const savedPref = getVideoPref(currentTrack.id);
           if (savedPref.mode === 'none') {
-            setPlaybackNotice('Tienes activo “Sin video” en esta canción. Puedes cambiarlo desde “¿Video incorrecto?”.');
+            setPlaybackNotice('Tienes activo â€œSin videoâ€ en esta canciÃ³n. Puedes cambiarlo desde â€œÂ¿Video incorrecto?â€.');
             return;
           }
           userChoseModeForTrackRef.current = { trackId: currentTrack.id, mode: 'video' };
@@ -1353,17 +1250,17 @@ export default function App() {
         if (failedIdsRef.current.size > 3) {
           setIsPlaying(false);
           setBuffering(false);
-          setPlaybackNotice('Este navegador restringe la reproducción integrada. Usa el botón de YouTube arriba.');
+          setPlaybackNotice('Este navegador restringe la reproducciÃ³n integrada. Usa el botÃ³n de YouTube arriba.');
           return;
         }
         // If studio audio failed, try another studio audio / lyric version first (preserving Portada sync!)
         if (failedTrack) {
-          setPlaybackNotice('Buscando una versión reproducible de esta canción...');
+          setPlaybackNotice('Buscando una versiÃ³n reproducible de esta canciÃ³n...');
           try {
             const alt = await searchTracks(`${failedTrack.artist} ${failedTrack.cleanTitle || failedTrack.title} audio`, 'music');
             const playable = alt.tracks.find((t) => !failedIdsRef.current.has(t.id));
             if (playable) {
-              setPlaybackNotice('Se encontró una versión compatible. Reproduciendo...');
+              setPlaybackNotice('Se encontrÃ³ una versiÃ³n compatible. Reproduciendo...');
               if (displayModeRef.current !== 'video') {
                 setAudioTrackId(playable.id);
               }
@@ -1379,10 +1276,10 @@ export default function App() {
             return;
           }
         }
-        setPlaybackNotice('Este tema restringe la reproducción integrada. Saltando al siguiente.');
+        setPlaybackNotice('Este tema restringe la reproducciÃ³n integrada. Saltando al siguiente.');
         handleNext();
       } else {
-        setPlaybackNotice('No se pudo cargar este tema. Intenta con otra canción.');
+        setPlaybackNotice('No se pudo cargar este tema. Intenta con otra canciÃ³n.');
         setIsPlaying(false);
         setBuffering(false);
       }
@@ -1573,13 +1470,13 @@ export default function App() {
 
                 <div className="relative z-10 max-w-xl p-8 lg:p-11">
                   <p className="text-sm text-zinc-300 mb-2">
-                    Base YouTube Music · Pantalla de salón
+                    Base YouTube Music Â· Pantalla de salÃ³n
                   </p>
                   <h1 className="font-display font-bold text-3xl sm:text-4xl lg:text-5xl text-white tracking-tight leading-[1.08] text-balance">
-                    Música en vivo y videos para tu TV
+                    MÃºsica en vivo y videos para tu TV
                   </h1>
                   <p className="mt-3 text-[15px] text-zinc-300 leading-relaxed max-w-md">
-                    Reproduce millones de canciones y conciertos, sigue letras sincronizadas y navega cómodamente con tu control remoto.
+                    Reproduce millones de canciones y conciertos, sigue letras sincronizadas y navega cÃ³modamente con tu control remoto.
                   </p>
 
                   <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -1603,7 +1500,7 @@ export default function App() {
                       className="tv-focusable-subtle px-5 py-3 rounded-xl bg-white/[0.1] hover:bg-white/[0.18] text-white font-medium text-sm flex items-center gap-2 whitespace-nowrap cursor-pointer"
                     >
                       <Search className="w-4 h-4" />
-                      <span>Buscar música</span>
+                      <span>Buscar mÃºsica</span>
                     </button>
                   </div>
                 </div>
@@ -1727,7 +1624,7 @@ export default function App() {
                   <div className="rounded-2xl border border-white/[0.08] bg-[#141417] p-8 text-center">
                     <p className="text-zinc-200 font-medium">{homeError}</p>
                     <p className="text-sm text-zinc-400 mt-1">
-                      Puedes usar la sección Buscar para encontrar canciones o revisar tu biblioteca local.
+                      Puedes usar la secciÃ³n Buscar para encontrar canciones o revisar tu biblioteca local.
                     </p>
                   </div>
                 ) : (
@@ -1757,7 +1654,7 @@ export default function App() {
                   Explorar
                 </h1>
                 <p className="mt-2 text-zinc-400">
-                  Elige un género o estado de ánimo para cargar una selección continua desde YouTube Music.
+                  Elige un gÃ©nero o estado de Ã¡nimo para cargar una selecciÃ³n continua desde YouTube Music.
                 </p>
               </header>
 
@@ -1827,7 +1724,7 @@ export default function App() {
                 {moodLoading ? (
                   <div className="py-16 flex items-center justify-center gap-3 text-zinc-400">
                     <Loader2 className="w-5 h-5 animate-spin" />
-                    <span>Cargando estación...</span>
+                    <span>Cargando estaciÃ³n...</span>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-8">
@@ -1873,7 +1770,7 @@ export default function App() {
                   Buscar en YouTube Music
                 </h1>
                 <p className="mt-2 text-zinc-400">
-                  Encuentra canciones, artistas, álbumes o conciertos en vivo.
+                  Encuentra canciones, artistas, Ã¡lbumes o conciertos en vivo.
                 </p>
               </header>
 
@@ -1891,7 +1788,7 @@ export default function App() {
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar canción, artista o concierto..."
+                    placeholder="Buscar canciÃ³n, artista o concierto..."
                     className="w-full h-14 rounded-2xl bg-[#141417] border border-white/[0.12] pl-12 pr-4 text-base text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/50"
                   />
                 </div>
@@ -1971,7 +1868,7 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Search Results (YouTube Music–style deduplicated sections) */}
+              {/* Search Results (YouTube Musicâ€“style deduplicated sections) */}
               {searchLoading ? (
                 <div className="py-20 flex items-center justify-center gap-3 text-zinc-400">
                   <Loader2 className="w-5 h-5 animate-spin" />
@@ -1999,7 +1896,7 @@ export default function App() {
                               Artistas
                             </h2>
                             <p className="text-xs text-zinc-400">
-                              Abre un perfil para ver toda su discografía
+                              Abre un perfil para ver toda su discografÃ­a
                             </p>
                           </div>
                           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
@@ -2066,10 +1963,10 @@ export default function App() {
                                   <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
                                     {searchTopResult.isLive
                                       ? 'En vivo'
-                                      : searchTopResult.releaseType || 'Canción'}
+                                      : searchTopResult.releaseType || 'CanciÃ³n'}
                                     {(searchTopResult.isOfficialVideo || searchTopResult.officialVideoId) && (
                                       <>
-                                        <span aria-hidden="true"> · </span>
+                                        <span aria-hidden="true"> Â· </span>
                                         <span className="text-zinc-300 normal-case tracking-normal">
                                           Video oficial disponible
                                         </span>
@@ -2102,19 +1999,19 @@ export default function App() {
                                     )}
                                     {searchTopResult.album && (
                                       <>
-                                        <span aria-hidden="true" className="text-zinc-500"> · </span>
+                                        <span aria-hidden="true" className="text-zinc-500"> Â· </span>
                                         <span className="text-zinc-400">{searchTopResult.album}</span>
                                       </>
                                     )}
                                     {searchTopResult.releaseYear && (
                                       <>
-                                        <span aria-hidden="true" className="text-zinc-500"> · </span>
+                                        <span aria-hidden="true" className="text-zinc-500"> Â· </span>
                                         <span className="text-zinc-400 tabular-nums">
                                           {searchTopResult.releaseYear}
                                         </span>
                                       </>
                                     )}
-                                    <span aria-hidden="true" className="text-zinc-500"> · </span>
+                                    <span aria-hidden="true" className="text-zinc-500"> Â· </span>
                                     <span className="text-zinc-400 tabular-nums">
                                       {searchTopResult.isLive ? 'En vivo' : searchTopResult.duration}
                                     </span>
@@ -2135,7 +2032,7 @@ export default function App() {
                                       type="button"
                                       data-tv-focus="true"
                                       onClick={() => toggleFavorite(searchTopResult)}
-                                      aria-label={topIsFav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                                      aria-label={topIsFav ? 'Quitar de favoritos' : 'AÃ±adir a favoritos'}
                                       className={`tv-focusable-subtle h-11 w-11 rounded-xl border border-white/[0.12] flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                                         topIsFav
                                           ? 'bg-[#FF2D46]/15 text-[#FF2D46] border-[#FF2D46]/40'
@@ -2149,7 +2046,7 @@ export default function App() {
                                       type="button"
                                       data-tv-focus="true"
                                       onClick={() => setPlaylistModalTrack(searchTopResult)}
-                                      aria-label="Añadir a playlist"
+                                      aria-label="AÃ±adir a playlist"
                                       className="tv-focusable-subtle h-11 w-11 rounded-xl border border-white/[0.12] bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                                     >
                                       <ListPlus className="w-4 h-4" />
@@ -2204,10 +2101,10 @@ export default function App() {
 
                   {/* Other Unique Songs */}
                   {searchMoreResults.length > 0 && (
-                    <section aria-label="Más resultados">
+                    <section aria-label="MÃ¡s resultados">
                       <div className="flex items-baseline justify-between gap-4 mb-4">
                         <h2 className="font-display font-semibold text-xl lg:text-2xl text-white tracking-tight">
-                          Más resultados
+                          MÃ¡s resultados
                         </h2>
                         <p className="text-xs text-zinc-400 tabular-nums">
                           {searchMoreResults.length} canciones sin repetir
@@ -2232,14 +2129,14 @@ export default function App() {
               ) : hasSearched ? (
                 <div className="py-16 text-center text-zinc-400">
                   <p className="text-lg font-medium text-zinc-200">
-                    No encontramos resultados para “{searchQuery}”.
+                    No encontramos resultados para â€œ{searchQuery}â€.
                   </p>
                   <p className="text-sm mt-1">Prueba con otro artista o palabra clave.</p>
                 </div>
               ) : (
                 <div className="py-16 text-center text-zinc-500">
                   <p className="text-base">
-                    Escribe un nombre o elige una sugerencia rápida para comenzar a reproducir.
+                    Escribe un nombre o elige una sugerencia rÃ¡pida para comenzar a reproducir.
                   </p>
                 </div>
               )}
@@ -2292,10 +2189,10 @@ export default function App() {
                 (favorites.length === 0 ? (
                   <div className="py-20 text-center border border-white/[0.08] rounded-2xl bg-[#141417]/60">
                     <p className="font-display text-xl font-semibold text-white">
-                      Aún no tienes favoritos
+                      AÃºn no tienes favoritos
                     </p>
                     <p className="text-sm text-zinc-400 mt-2">
-                      Pulsa el corazón en cualquier canción para guardarla aquí.
+                      Pulsa el corazÃ³n en cualquier canciÃ³n para guardarla aquÃ­.
                     </p>
                   </div>
                 ) : (
@@ -2355,14 +2252,14 @@ export default function App() {
                             onClick={() => setSelectedPlaylistId(null)}
                             className="tv-focusable-subtle text-sm text-zinc-400 hover:text-white mb-2 px-1 py-0.5 rounded cursor-pointer"
                           >
-                            ← Volver a playlists
+                            â† Volver a playlists
                           </button>
                           <h2 className="font-display font-bold text-2xl lg:text-3xl text-white">
                             {activePlaylist.name}
                           </h2>
                           <p className="text-sm text-zinc-400 mt-1 tabular-nums">
                             {activePlaylist.tracks.length}{' '}
-                            {activePlaylist.tracks.length === 1 ? 'canción' : 'canciones'}
+                            {activePlaylist.tracks.length === 1 ? 'canciÃ³n' : 'canciones'}
                           </p>
                         </div>
 
@@ -2440,7 +2337,7 @@ export default function App() {
 
                       {activePlaylist.tracks.length === 0 ? (
                         <p className="text-sm text-zinc-400 py-12 text-center">
-                          Esta playlist todavía no tiene canciones.
+                          Esta playlist todavÃ­a no tiene canciones.
                         </p>
                       ) : (
                         <div className="flex flex-col divide-y divide-white/[0.06]">
@@ -2466,11 +2363,11 @@ export default function App() {
                                     {track.artist}
                                     {track.album && (
                                       <>
-                                        <span aria-hidden="true"> · </span>
+                                        <span aria-hidden="true"> Â· </span>
                                         <span>{track.album}</span>
                                       </>
                                     )}
-                                    <span aria-hidden="true"> · </span>
+                                    <span aria-hidden="true"> Â· </span>
                                     <span className="tabular-nums">{track.duration}</span>
                                   </div>
                                 </div>
@@ -2539,7 +2436,7 @@ export default function App() {
                             Sin playlists personalizadas
                           </p>
                           <p className="text-sm text-zinc-400 mt-2">
-                            Crea colecciones para tus reuniones, viajes o música nocturna.
+                            Crea colecciones para tus reuniones, viajes o mÃºsica nocturna.
                           </p>
                         </div>
                       ) : (
@@ -2565,7 +2462,7 @@ export default function App() {
                                 </h3>
                                 <p className="text-xs text-zinc-400 mt-1 tabular-nums">
                                   {pl.tracks.length}{' '}
-                                  {pl.tracks.length === 1 ? 'canción' : 'canciones'}
+                                  {pl.tracks.length === 1 ? 'canciÃ³n' : 'canciones'}
                                 </p>
                               </div>
                             </button>
@@ -2599,7 +2496,7 @@ export default function App() {
                     const created = importPlaylist(name, tracks, desc);
                     if (created) {
                       setPlaybackNotice(
-                        `“${created.name}” importada a tus playlists (${created.tracks.length} canciones).`
+                        `â€œ${created.name}â€ importada a tus playlists (${created.tracks.length} canciones).`
                       );
                     }
                   }}
@@ -2622,10 +2519,10 @@ export default function App() {
                 (history.length === 0 ? (
                   <div className="py-20 text-center border border-white/[0.08] rounded-2xl bg-[#141417]/60">
                     <p className="font-display text-xl font-semibold text-white">
-                      Historial vacío
+                      Historial vacÃ­o
                     </p>
                     <p className="text-sm text-zinc-400 mt-2">
-                      Las canciones que reproduzcas aparecerán aquí automáticamente.
+                      Las canciones que reproduzcas aparecerÃ¡n aquÃ­ automÃ¡ticamente.
                     </p>
                   </div>
                 ) : (
@@ -2723,7 +2620,7 @@ export default function App() {
         onError={handlePlayerError}
       />
 
-      {/* Silent Background Video (used strictly when user picks a custom video via "¿Video incorrecto?") */}
+      {/* Silent Background Video (used strictly when user picks a custom video via "Â¿Video incorrecto?") */}
       {customBgVideoId && currentTrack && (
         <MutedBackdropVideo
           videoId={customBgVideoId}
@@ -2870,7 +2767,7 @@ export default function App() {
               setSelectedAlbumId(null);
               setNowPlayingOpen(false);
             } else {
-              setPlaybackNotice('No encontramos la página de este álbum.');
+              setPlaybackNotice('No encontramos la pÃ¡gina de este Ã¡lbum.');
             }
           }}
         />
@@ -2901,7 +2798,7 @@ export default function App() {
         />
       )}
 
-      {/* Video Picker Modal ("¿Video incorrecto?") */}
+      {/* Video Picker Modal ("Â¿Video incorrecto?") */}
       {videoPickerOpen && currentTrack && (
         <VideoPickerModal
           track={currentTrack}
@@ -2923,7 +2820,7 @@ export default function App() {
                 setActiveVideoId(targetAudio);
               }
               setDisplayMode('artwork');
-              setPlaybackNotice('Esta canción solo mostrará su portada.');
+              setPlaybackNotice('Esta canciÃ³n solo mostrarÃ¡ su portada.');
               return;
             }
 
@@ -2943,14 +2840,14 @@ export default function App() {
                 title: pref.title || currentTrack.title,
               });
               setDisplayMode('video');
-              setPlaybackNotice('Video de fondo sin audio activado. Suena la canción original.');
+              setPlaybackNotice('Video de fondo sin audio activado. Suena la canciÃ³n original.');
               return;
             }
 
             // mode === 'auto'
             userChoseModeForTrackRef.current = null;
             setCustomBgVideoId(null);
-            setPlaybackNotice('Buscando el video oficial automáticamente...');
+            setPlaybackNotice('Buscando el video oficial automÃ¡ticamente...');
             if (currentTrack.isOfficialVideo) {
               setOfficialVideo({ hasVideo: true, videoId: trackId, title: currentTrack.title });
               setDisplayMode('video');
@@ -2995,7 +2892,7 @@ export default function App() {
           onSuccess={(createdPlaylist, added) => {
             setYtPlaylists((prev) => [createdPlaylist, ...prev]);
             setPlaybackNotice(
-              `Playlist “${createdPlaylist.title}” creada en YouTube (${added} canciones).`
+              `Playlist â€œ${createdPlaylist.title}â€ creada en YouTube (${added} canciones).`
             );
           }}
         />

@@ -79,7 +79,7 @@ import {
   parseImportedPlaylistFile,
 } from './utils/playlistTransfer';
 
-const AI_MATCH_CACHE_KEY = 'sonido_tv_ai_matches_v2';
+const AI_MATCH_CACHE_KEY = 'sonido_tv_ai_matches_v3';
 const AI_MATCH_CACHE_MAX = 150;
 
 function readAiMatchCache(trackId: string): AIMatchTrackResult | null {
@@ -530,8 +530,9 @@ export default function App() {
     ) => {
       const trackId = trackSnapshot.id;
       const meta = aiData.albumMeta;
-      const nextAudioId = trackId;
-      const usingStudioAudio = false;
+      const nextAudioId =
+        aiData.audio.found && aiData.audio.videoId ? aiData.audio.videoId : trackId;
+      const usingStudioAudio = Boolean(aiData.audio.found && aiData.audio.videoId);
       const savedPref = getVideoPref(trackId);
       const offsetSec =
         typeof aiData.lyrics.videoOffsetSec === 'number' && aiData.lyrics.videoOffsetSec > 0
@@ -565,7 +566,10 @@ export default function App() {
           coverArt: meta?.coverArt || prev.coverArt,
           studioDurationSec:
             aiData.studioDurationSec || meta?.studioDurationSec || prev.studioDurationSec,
-          durationSec: prev.durationSec,
+          durationSec:
+            aiData.audio.found && aiData.audio.durationSec
+              ? aiData.audio.durationSec
+              : prev.durationSec,
         };
       });
 
@@ -603,13 +607,32 @@ export default function App() {
         return;
       }
 
-      // Keep the selected YouTube track ID; never let AI swap it for a different video/audio
+      // Automatic mode: apply AI-verified official music video or clean studio audio + cover
       setCustomBgVideoId(null);
-      setOfficialVideo({ hasVideo: false });
-      if (displayModeRef.current === 'video' && !trackSnapshot.isOfficialVideo) {
-        setDisplayMode('artwork');
+      if (aiData.officialVideo.hasVideo && aiData.officialVideo.videoId) {
+        const vidId = aiData.officialVideo.videoId;
+        setOfficialVideo({
+          hasVideo: true,
+          videoId: vidId,
+          title: aiData.officialVideo.title || trackSnapshot.title,
+        });
+        const wantVideo =
+          options?.forceApplyVideo ||
+          Boolean(options?.shouldAutoVideo?.()) ||
+          displayModeRef.current === 'video';
+        if (wantVideo && displayModeRef.current !== 'lyrics') {
+          setDisplayMode('video');
+          applyActiveId(vidId);
+        } else {
+          applyActiveId(nextAudioId);
+        }
+      } else {
+        setOfficialVideo({ hasVideo: false });
+        if (displayModeRef.current === 'video') {
+          setDisplayMode('artwork');
+        }
+        applyActiveId(nextAudioId);
       }
-      applyActiveId(trackId);
     },
     [getVideoPref]
   );
@@ -754,18 +777,80 @@ export default function App() {
           setDisplayMode('video');
           setActiveVideoId(trackId);
         }
+      } else if (trackSnapshot.officialVideoId) {
+        setCustomBgVideoId(null);
+        const vidId = trackSnapshot.officialVideoId;
+        setOfficialVideo({ hasVideo: true, videoId: vidId, title: rawTitle });
+        if (shouldAutoVideo()) {
+          setDisplayMode('video');
+          setActiveVideoId(vidId);
+        }
       } else {
         setCustomBgVideoId(null);
         setOfficialVideo({ hasVideo: false });
+        findOfficialVideo(trackArtist, rawTitle, trackId)
+          .then((res) => {
+            if (!active) return;
+            setOfficialVideo(res);
+            if (res.hasVideo && res.videoId && shouldAutoVideo()) {
+              setDisplayMode('video');
+              setActiveVideoId((prevId) => (prevId === res.videoId ? prevId : res.videoId!));
+            }
+          })
+          .catch(() => {
+            if (active) setOfficialVideo({ hasVideo: false });
+          });
       }
 
-      // Always keep the selected YouTube track ID playing (no background video/audio swap)
-      setAudioTrackId(trackId);
-      setIsUsingStudioAudio(
-        Boolean(trackSnapshot.isTopicChannel || (trackSnapshot.isAudioTrack && !trackSnapshot.isOfficialVideo))
-      );
-      if (displayModeRef.current !== 'video' || customBgVideoIdRef.current) {
-        setActiveVideoId(trackId);
+      const durationMatchesStudio =
+        Boolean(studioDur) && Math.abs((trackSnapshot.durationSec || 0) - (studioDur || 0)) <= 4;
+      const alreadyConfirmedStudio =
+        Boolean(trackSnapshot.isTopicChannel) ||
+        (Boolean(trackSnapshot.isAudioTrack) && !trackSnapshot.isOfficialVideo && durationMatchesStudio);
+
+      if (alreadyConfirmedStudio) {
+        setAudioTrackId(trackId);
+        setIsUsingStudioAudio(true);
+        if (displayModeRef.current !== 'video' || customBgVideoIdRef.current) {
+          setActiveVideoId(trackId);
+        }
+      } else {
+        findOfficialAudio(trackArtist, trackTitle, studioDur, trackId)
+          .then((aud) => {
+            if (!active) return;
+            if (aud.found && aud.videoId) {
+              setAudioTrackId(aud.videoId);
+              setIsUsingStudioAudio(true);
+              if (aud.durationSec) {
+                setCurrentTrack((prev) =>
+                  prev && prev.id === trackId ? { ...prev, durationSec: aud.durationSec || prev.durationSec } : prev
+                );
+              }
+              if (displayModeRef.current !== 'video' || customBgVideoIdRef.current) {
+                setActiveVideoId((prevId) => {
+                  if (!aud.videoId || prevId === aud.videoId) return prevId;
+                  if (currentTimeRef.current > 2) {
+                    pendingSeekRef.current = currentTimeRef.current;
+                  }
+                  return aud.videoId;
+                });
+              }
+            } else {
+              setAudioTrackId(trackId);
+              setIsUsingStudioAudio(false);
+              if (displayModeRef.current !== 'video' || customBgVideoIdRef.current) {
+                setActiveVideoId(trackId);
+              }
+            }
+          })
+          .catch(() => {
+            if (!active) return;
+            setAudioTrackId(trackId);
+            setIsUsingStudioAudio(false);
+            if (displayModeRef.current !== 'video' || customBgVideoIdRef.current) {
+              setActiveVideoId(trackId);
+            }
+          });
       }
     };
 
@@ -1064,10 +1149,29 @@ export default function App() {
           setLyrics(lyricsRes);
           setLyricsLoading(false);
 
-          setAudioTrackId(snapshotId);
-          setIsUsingStudioAudio(false);
+          const nextAudioId = offAud.found && offAud.videoId ? offAud.videoId : snapshotId;
+          if (offAud.found && offAud.videoId) {
+            setAudioTrackId(offAud.videoId);
+            setIsUsingStudioAudio(true);
+          }
+
           if (savedPref.mode === 'auto' && offVid) {
-            setOfficialVideo({ hasVideo: false });
+            setOfficialVideo(offVid);
+            if (offVid.hasVideo && offVid.videoId && (opts?.wantVideo || displayModeRef.current === 'video')) {
+              const targetVideoId = offVid.videoId;
+              setDisplayMode('video');
+              setActiveVideoId((prevId) => {
+                if (prevId === targetVideoId) return prevId;
+                if (currentTimeRef.current > 2) pendingSeekRef.current = currentTimeRef.current;
+                return targetVideoId;
+              });
+            } else if (displayModeRef.current !== 'video') {
+              setActiveVideoId((prevId) => {
+                if (prevId === nextAudioId) return prevId;
+                if (currentTimeRef.current > 2) pendingSeekRef.current = currentTimeRef.current;
+                return nextAudioId;
+              });
+            }
           }
 
           setPlaybackNotice(
